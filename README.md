@@ -8,7 +8,7 @@ gRPC(Protobuf)で受け取ったメッセージを JSON に変換するとき、
 Protobuf 公式の JSON 変換(Java の `JsonFormat`)は、int64 / sint64 / sfixed64 を `"123"` のような**文字列**で出力します
 (JavaScript の数値では 2^53 を超える整数を正確に表せないため)。一方、連携先との契約である OpenAPI の定義は `type: integer`(数値)で、
 変更できません。そこで、int64 だけを `123` のような数値にし、それ以外は JsonFormat と同じ規則で出力する変換を作りました。
-なお、proto3 の通常のスカラーは 0 や空文字などのデフォルト値でもキーを省略せずに出力します(JsonFormat の `alwaysPrintFieldsWithNoPresence()` 相当)。
+なお、proto3 の通常のスカラーは 0 や空文字などのデフォルト値でも、repeated は空でも `[]` として、キーを省略せずに出力します(JsonFormat の `alwaysPrintFieldsWithNoPresence()` 相当)。
 
 ```
 JsonFormat     : {"jobId":"9007199254740993","result":{"exitCode":"-1","output":"12345"}}

@@ -178,7 +178,7 @@ class ProtoJsonPrinterTest {
         // presence(プレゼンス)とは「そのフィールドに値が設定されているかどうか」を区別できる性質のこと。
         // proto3 の普通のスカラー(int64 x = 1; など)は presence を持たず、「0 が入っている」と「何も入れていない」を
         // 区別できない。本ライブラリは、そのようなフィールドをデフォルト値(0 / 空文字 / false / 先頭の enum)でも
-        // 常に出力する(受け取る側が「キーが無い」場合を考えなくて済むように)。
+        // 常に出力し、空の repeated も [] で出力する(受け取る側が「キーが無い」場合を考えなくて済むように)。
         // JsonFormat の既定はデフォルト値のキーを省略するが、JsonFormat.printer().alwaysPrintFieldsWithNoPresence() と同じ動作にしている。
 
         @Test
@@ -186,18 +186,20 @@ class ProtoJsonPrinterTest {
         void defaultsAlwaysPrinted() {
             // 何も設定していないメッセージでも、presence の無いスカラーはすべてデフォルト値で出力される。
             // uint64 / fixed64 は "0"(文字列)、bytes は ""、enum は番号 0 の名前、google.protobuf.NullValue は null。
-            // optional / oneof / message / 空の repeated は出力されない
+            // 空の repeated は [] で出力される。optional / oneof / message は設定していないので出力されない
             String allDefaults = "{\"fInt64\":0,\"fSint64\":0,\"fSfixed64\":0,\"fInt32\":0,\"fSint32\":0,\"fSfixed32\":0,"
                     + "\"fUint32\":0,\"fFixed32\":0,\"fUint64\":\"0\",\"fFixed64\":\"0\",\"fBool\":false,\"fString\":\"\","
-                    + "\"fBytes\":\"\",\"fFloat\":0.0,\"fDouble\":0.0,\"fEnum\":\"COLOR_UNSPECIFIED\",\"wNull\":null,"
-                    + "\"customJSON\":0}";
+                    + "\"fBytes\":\"\",\"fFloat\":0.0,\"fDouble\":0.0,\"fEnum\":\"COLOR_UNSPECIFIED\","
+                    + "\"rInt64\":[],\"rSint64\":[],\"rSfixed64\":[],\"rInt32\":[],\"rUint32\":[],\"rUint64\":[],"
+                    + "\"rBool\":[],\"rString\":[],\"rBytes\":[],\"rFloat\":[],\"rDouble\":[],\"rEnum\":[],\"rNested\":[],"
+                    + "\"wNull\":null,\"rTimestamp\":[],\"rInt64Value\":[],\"customJSON\":0}";
             assertEquals(allDefaults, printer.print(AllTypes.getDefaultInstance()));
             // わざとデフォルト値を設定しても同じ(proto3 では「0 を設定した」と「設定していない」を区別できないため)
             AllTypes m = AllTypes.newBuilder().setFInt64(0).setFString("").setFBool(false)
                     .setFEnum(Color.COLOR_UNSPECIFIED).setFDouble(0.0).build();
             assertEquals(allDefaults, printer.print(m));
             // 小さなメッセージの例
-            assertEquals("{\"id\":0,\"name\":\"\"}", printer.print(Nested.getDefaultInstance()));
+            assertEquals("{\"id\":0,\"name\":\"\",\"values\":[]}", printer.print(Nested.getDefaultInstance()));
         }
 
         @Test
@@ -216,10 +218,10 @@ class ProtoJsonPrinterTest {
         @DisplayName("message フィールドは設定されていれば出力(中のスカラーはデフォルト値で出力)、未設定なら省略")
         void emptyMessagePresent() {
             // message 型のフィールドは presence を持つ。中身が空のメッセージを設定すると、中のスカラーがデフォルト値で出力される
-            assertEquals("{\"id\":0,\"name\":\"\",\"child\":{\"id\":0,\"name\":\"\"}}",
+            assertEquals("{\"id\":0,\"name\":\"\",\"child\":{\"id\":0,\"name\":\"\",\"values\":[]},\"values\":[]}",
                     printer.print(Nested.newBuilder().setChild(Nested.getDefaultInstance()).build()));
             // 設定していない message フィールド(child)は出力されない
-            assertEquals("{\"id\":1,\"name\":\"\"}", printer.print(Nested.newBuilder().setId(1).build()));
+            assertEquals("{\"id\":1,\"name\":\"\",\"values\":[]}", printer.print(Nested.newBuilder().setId(1).build()));
         }
 
         @Test
@@ -240,11 +242,10 @@ class ProtoJsonPrinterTest {
         }
 
         @Test
-        @DisplayName("空の repeated は省略")
-        void emptyRepeatedOmitted() {
-            // repeated(リスト)のフィールドは、要素が 0 個なら "values":[] のようには出さず、キーごと省略する
-            // (デフォルト値でも出力するのは presence の無い「単数の」スカラーだけ)
-            assertEquals("{\"id\":1,\"name\":\"\"}", printer.print(Nested.newBuilder().setId(1).build()));
+        @DisplayName("空の repeated は [] を出力")
+        void emptyRepeatedPrinted() {
+            // repeated(リスト)のフィールドは、要素が 0 個でもキーを省略せず、"values":[] のように空の配列を出力する
+            assertEquals("{\"id\":1,\"name\":\"\",\"values\":[]}", printer.print(Nested.newBuilder().setId(1).build()));
             assertEquals("{\"id\":1,\"name\":\"\",\"values\":[2]}",
                     printer.print(Nested.newBuilder().setId(1).addValues(2).build()));
         }
@@ -270,7 +271,7 @@ class ProtoJsonPrinterTest {
             // JSON のキーは、書いた順ではなくフィールド番号の小さい順(a, ids, name, inner, z)に並ぶ(JsonFormat と同じ)。
             OutOfOrder m = OutOfOrder.newBuilder().setZ(5).setName("n").setA(1).addIds(2)
                     .setInner(Nested.newBuilder().setId(3)).build();
-            assertEquals("{\"a\":1,\"ids\":[2],\"name\":\"n\",\"inner\":{\"id\":3,\"name\":\"\"},\"z\":5}", printer.print(m));
+            assertEquals("{\"a\":1,\"ids\":[2],\"name\":\"n\",\"inner\":{\"id\":3,\"name\":\"\",\"values\":[]},\"z\":5}", printer.print(m));
         }
     }
 
@@ -388,8 +389,7 @@ class ProtoJsonPrinterTest {
             // Any.pack(メッセージ) で、メッセージを Any に詰める
             AllTypes m = AllTypes.newBuilder().setWAny(Any.pack(Nested.newBuilder().setId(5).build())).build();
             // "@type" に中身の型名が入る。Any の中身は JsonFormat で出力されるので、int64 の id は "5"(文字列)のまま。
-            // Any の中でも presence の無いスカラーはデフォルト値で出力される(name の "")。
-            // ただし Any の中は JsonFormat の alwaysPrintFieldsWithNoPresence の動作なので、空の repeated も [] で出力される
+            // Any の中でも presence の無いスカラーはデフォルト値で(name の "")、空の repeated は [] で(values)出力される
             assertEquals("{\"wAny\":{\"@type\":\"type.googleapis.com/protojson.test.Nested\",\"id\":\"5\",\"name\":\"\","
                     + "\"values\":[]}}", ScalarDefaults.strip(withRegistry.print(m), AllTypes.getDescriptor()));
         }
@@ -610,8 +610,9 @@ class ProtoJsonPrinterTest {
             for (Nested record : parent.getRNestedList()) {
                 records.add(printer.print(record));
             }
-            // デフォルト値(id の 0、name の "")も出力される
-            assertEquals(List.of("{\"id\":9223372036854775807,\"name\":\"a\\nb\"}", "{\"id\":0,\"name\":\"\"}",
+            // デフォルト値(id の 0、name の "")と空の repeated(values の [])も出力される
+            assertEquals(List.of("{\"id\":9223372036854775807,\"name\":\"a\\nb\",\"values\":[]}",
+                    "{\"id\":0,\"name\":\"\",\"values\":[]}",
                     "{\"id\":-1,\"name\":\"\",\"values\":[9007199254740993]}"), records);
 
             // 親をまとめて JSON にした結果の各要素と同じ内容

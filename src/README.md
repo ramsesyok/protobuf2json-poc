@@ -165,15 +165,14 @@ JsonFormat の既定と同じ(int64 系の数値化を除く)。詳細は `packa
 | enum | 名前の文字列。proto3 で未知の値は数値 |
 | キー名 | json_name(既定は lowerCamelCase。`job_id` → `jobId`。`json_name` 指定があればそれ) |
 | キーの順序 | フィールド番号順(宣言順ではない) |
-| デフォルト値 | presence の無いフィールド(proto3 の通常のスカラー)は 0 / 空文字 / false / 先頭の enum でも**常に出力**(例: `"objectId":0`、`"name":""`)。空の repeated は省略(`[]` は出さない) |
+| デフォルト値 | presence の無いフィールド(proto3 の通常のスカラー)は 0 / 空文字 / false / 先頭の enum でも**常に出力**(例: `"objectId":0`、`"name":""`)。空の repeated も `[]` で出力 |
 | optional / oneof / message | 設定されていればデフォルト値でも出力(例: `"result":{}`、`"cInt64":0`)。未設定なら省略 |
 | Well-Known Types | JsonFormat と同じ表現(Timestamp は `"2023-11-14T22:13:20.123Z"`、Duration は `"1.500s"` 等)。`Int64Value` は文字列のまま |
 
 **JsonFormat と異なる点**: int64 系が数値であることのほかに、
-presence の無いスカラーをデフォルト値でも出力すること(JsonFormat の既定は省略。`alwaysPrintFieldsWithNoPresence()` 相当だが、
-空の repeated は省略する点が異なる)、文字列のエスケープが Jackson の規則であること
+presence の無いスカラーをデフォルト値でも、空の repeated を `[]` で出力すること(JsonFormat の既定は省略。
+`alwaysPrintFieldsWithNoPresence()` と同じ)、文字列のエスケープが Jackson の規則であること
 (JsonFormat は `< > & = '` を Unicode エスケープするが、本ライブラリはそのまま書く。JSON の値としては同一)。
-`Any` の中身は JsonFormat の `alwaysPrintFieldsWithNoPresence()` で出力するので、中の空の repeated は `[]` になります。
 JsonFormat のオプション(整形出力、`preservingProtoFieldNames` 等)はありません
 (整形したい場合は、整形機能を有効にした JsonGenerator を `writeTo(message, JsonGenerator)` に渡す。`OutputSamplesExample` 参照)。
 

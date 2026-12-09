@@ -4,16 +4,16 @@
 //
 // 【なぜ必要か】
 //   ProtoJsonPrinter は、presence の無いスカラー(proto3 の通常のフィールド)をデフォルト値(0 / 空文字 / false /
-//   先頭の enum)でも常に出力する。テスト用の AllTypes にはそのようなフィールドが 18 個あるので、
-//   どのテストの出力にも "fInt64":0,"fSint64":0,... が並び、そのテストで確かめたい部分が埋もれてしまう。
+//   先頭の enum)でも常に出力し、空の repeated も [] で出力する。テスト用の AllTypes にはそのようなフィールドが多いので、
+//   どのテストの出力にも "fInt64":0,"fSint64":0,...,"rInt64":[],... が並び、そのテストで確かめたい部分が埋もれてしまう。
 //
 //   そこで、「デフォルト値を出力すること」そのものを確かめるテスト(ProtoJsonPrinterTest の Presence など)以外では、
-//   この道具で出力から「presence の無いスカラーで、値がデフォルト値のキー」を取り除いてから比べる。
+//   この道具で出力から「presence の無いスカラーで、値がデフォルト値のキー」と「空の repeated のキー」を取り除いてから比べる。
 //
 // 【取り除くもの・残すもの】
 //   取り除く: presence の無い単数のスカラーで、値が 0 / 0.0 / "" / false / "0"(uint64・fixed64)/
-//             番号 0 の enum の名前 / null(google.protobuf.NullValue)のキー
-//   残す    : optional・oneof・message のフィールド(presence を持つので、出力されていれば意味がある)、repeated、
+//             番号 0 の enum の名前 / null(google.protobuf.NullValue)のキー、空の repeated([])のキー
+//   残す    : optional・oneof・message のフィールド(presence を持つので、出力されていれば意味がある)、要素のある repeated、
 //             -0.0(デフォルト値の 0.0 とは別の値)、Well-Known Types(Any など)の中身
 // =====================================================================================================
 
@@ -30,7 +30,7 @@ import java.io.IOException;
 import java.io.StringWriter;
 import java.io.UncheckedIOException;
 
-/** ProtoJsonPrinter の出力から、presence の無いスカラーのデフォルト値のキーを取り除く(テストの期待値を短く書くため)。 */
+/** ProtoJsonPrinter の出力から、presence の無いスカラーのデフォルト値と空の repeated のキーを取り除く(テストの期待値を短く書くため)。 */
 final class ScalarDefaults {
 
     private static final JsonFactory FACTORY = new JsonFactory();
@@ -69,12 +69,16 @@ final class ScalarDefaults {
             if (!f.isRepeated() && !f.hasPresence() && isDefault(p, f)) {
                 continue; // スカラーの値は 1 トークンなので、飛ばすにはキーを書かないだけでよい
             }
+            if (f.isRepeated() && p.nextToken() == JsonToken.END_ARRAY) {
+                continue; // 空の repeated([])も飛ばす(p は ] まで進めてある)
+            }
             g.writeFieldName(name);
             if (f.isRepeated()) {
+                // ここでは p は配列の最初の要素を指している
                 g.writeStartArray();
-                while (p.nextToken() != JsonToken.END_ARRAY) {
+                do {
                     copyElement(p, g, f);
-                }
+                } while (p.nextToken() != JsonToken.END_ARRAY);
                 g.writeEndArray();
             } else {
                 copyElement(p, g, f);

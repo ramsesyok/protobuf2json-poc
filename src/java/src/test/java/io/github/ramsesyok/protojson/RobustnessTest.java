@@ -75,8 +75,9 @@ class RobustnessTest {
     @Test
     @DisplayName("入れ子が深すぎる(1000 段以上)と、スタックオーバーフローではなく IllegalArgumentException")
     void tooDeepNesting() throws Exception {
-        // 999 段までは出力できる(Jackson の入れ子の上限 1000 の範囲内)
-        MAPPER.readTree(printer.print(nestedChain(999)));
+        // JSON の入れ子 1000 段までは出力できる(Jackson の入れ子の上限 1000 の範囲内)。
+        // nestedChain(998) は {} が 999 段で、いちばん内側の空の repeated("values":[])の [ も 1 段に数えるので、ちょうど 1000 段
+        MAPPER.readTree(printer.print(nestedChain(998)));
 
         // 1000 段以上は、どの出力方法でも IllegalArgumentException(原因は Jackson の StreamConstraintsException)。
         // IOException(書き込みの失敗)とは区別される

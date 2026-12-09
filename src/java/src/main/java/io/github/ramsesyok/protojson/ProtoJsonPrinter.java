@@ -7,7 +7,7 @@
 //   Protobuf 公式の JsonFormat と同じ規則で出力するが、int64 / sint64 / sfixed64 だけは
 //   "123" のような文字列ではなく、123 のような JSON の数値で出力する(OpenAPI の type: integer に合わせるため)。
 //   また、presence の無いスカラー(proto3 の通常のフィールド)は 0 や空文字などのデフォルト値でも常に出力する
-//   (JsonFormat の alwaysPrintFieldsWithNoPresence 相当。空の repeated は省略する)。
+//   空の repeated も [] として出力する(JsonFormat の alwaysPrintFieldsWithNoPresence と同じ)。
 //
 // 【使い方】
 //   ProtoJsonPrinter printer = ProtoJsonPrinter.create();   // 1 つ作って、アプリ全体で使い回す
@@ -238,10 +238,7 @@ public final class ProtoJsonPrinter {
 
             // ---- repeated(リスト)のフィールド ----
             if (fd.isRepeated()) {
-                int count = m.getRepeatedFieldCount(fd);   // 要素の数
-                if (count == 0) {
-                    continue; // 空の repeated は出力しない(continue は「このフィールドは飛ばして次へ」)
-                }
+                int count = m.getRepeatedFieldCount(fd);   // 要素の数(0 個なら [] を出力する)
                 g.writeFieldName(field.jsonName);   // "キー":
                 g.writeStartArray();                // [
                 for (int i = 0; i < count; i++) {
