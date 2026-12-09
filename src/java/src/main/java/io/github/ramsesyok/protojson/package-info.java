@@ -21,8 +21,9 @@
  * Protobuf 標準の JSON マッピング({@code com.google.protobuf.util.JsonFormat})は、
  * int64 / sint64 / sfixed64 を {@code "123"} のような文字列で出力する(JavaScript の Number で精度が落ちるため)。
  * OpenAPI 側の定義が {@code type: integer} の場合は数値で出す必要があるため、本ライブラリはそれらを
- * {@code 123} のような JSON の数値で出力する。それ以外の出力規則は JsonFormat の既定
- * ({@code JsonFormat.printer().omittingInsignificantWhitespace()})と同じにしている。
+ * {@code 123} のような JSON の数値で出力する。それ以外の出力規則は JsonFormat
+ * ({@code JsonFormat.printer().omittingInsignificantWhitespace().alwaysPrintFieldsWithNoPresence()})と同じにしている
+ * (presence の無いスカラーをデフォルト値でも出力する。ただし空の repeated は省略する)。
  *
  * <h2>使い方</h2>
  * <pre>{@code
@@ -41,13 +42,16 @@
  * NDJSON(1 行 1 レコード)の書き出しは本ライブラリには含めていない。利用例(src/examples の
  * {@code NdjsonWriter})を参照。
  *
- * <h2>出力規則(JsonFormat の既定と同じもの)</h2>
+ * <h2>出力規則</h2>
  * <ul>
  *   <li>キー名は json_name(既定は lowerCamelCase。例: {@code job_id} → {@code jobId})</li>
  *   <li>キーの順序はフィールド番号順</li>
- *   <li>presence を持たないフィールド(proto3 の通常のスカラー)はデフォルト値(0、空文字、false 等)ならキーごと省略。
- *       repeated は空なら省略。未設定の oneof / optional / message フィールドも省略</li>
- *   <li>oneof・optional・message はデフォルト値でも「設定されていれば」出力する(例: {@code "result":{}})</li>
+ *   <li><b>presence を持たないフィールド(proto3 の通常のスカラー)は、デフォルト値(0、空文字、false、番号 0 の enum)でも
+ *       常に出力する</b>(例: {@code "objectId":0}、{@code "name":""})。JsonFormat の既定では省略されるが、
+ *       受け取る側が「キーが無い」場合を考えなくて済むよう、{@code alwaysPrintFieldsWithNoPresence()} と同じ動作にしている</li>
+ *   <li>repeated は空なら省略({@code []} は出力しない)。未設定の oneof / optional / message フィールドも省略</li>
+ *   <li>oneof・optional・message はデフォルト値でも「設定されていれば」出力する(例: {@code "result":{}})。
+ *       proto2 のフィールドは presence を持つので、設定されていなければ省略する</li>
  *   <li>enum は名前の文字列(proto3 で未知の値は数値)、bytes は Base64(パディングあり)</li>
  *   <li>uint32 / fixed32 は符号なしの数値、uint64 / fixed64 は符号なし 10 進の<b>文字列</b>(下記)</li>
  *   <li>float / double は数値。NaN / Infinity / -Infinity は文字列</li>
@@ -57,16 +61,20 @@
  * <h2>JsonFormat と異なる点</h2>
  * <ul>
  *   <li><b>int64 / sint64 / sfixed64 を JSON の数値で出力する</b>(本ライブラリの目的)</li>
+ *   <li>presence の無いスカラーをデフォルト値でも出力する(JsonFormat の既定は省略。
+ *       {@code alwaysPrintFieldsWithNoPresence()} 相当だが、空の repeated は省略する点が異なる)</li>
  *   <li>文字列のエスケープは Jackson の規則に従う。JsonFormat は {@code < > & = '} を Unicode エスケープ
  *       (バックスラッシュ + u003c 等)で出力するが、本ライブラリはそのまま出力する(JSON の値としては同一)</li>
- *   <li>空白・改行を含む整形出力、{@code preservingProtoFieldNames} 等の JsonFormat のオプションは無い</li>
+ *   <li>空白・改行を含む整形出力、{@code preservingProtoFieldNames} 等の JsonFormat のオプションは無い
+ *       (デフォルト値の扱いも切り替えられない)</li>
  * </ul>
  *
  * <h2>対象外・制約</h2>
  * <ul>
  *   <li>uint64 / fixed64 は文字列のまま(2^63 以上の値を受け側の 64bit 符号付き整数で扱えないため)</li>
  *   <li>Well-Known Types の中身は JsonFormat の表現のまま。{@code Int64Value} 等のラッパー型は文字列、
- *       {@code Any} に詰めたメッセージ内の int64 も文字列になる</li>
+ *       {@code Any} に詰めたメッセージ内の int64 も文字列になる。{@code Any} の中は
+ *       {@code alwaysPrintFieldsWithNoPresence()} で出力するので、デフォルト値のスカラーに加えて空の repeated も {@code []} で出る</li>
  *   <li><b>未対応</b>(該当する型を出力しようとすると {@link java.lang.UnsupportedOperationException}):
  *       map フィールド、group(proto2 の group / editions の DELIMITED)、extension を持てる message(proto2)。
  *       値の有無にかかわらず、その型(ネストした型を含む)を最初に出力しようとした時点で例外になる</li>

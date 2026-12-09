@@ -93,6 +93,9 @@ final class WellKnownTypes {
     WellKnownTypes(JsonFormat.TypeRegistry typeRegistry) {
         this.fallbackPrinter = JsonFormat.printer()
                 .omittingInsignificantWhitespace()   // 空白・改行を入れない(1 行で出力)
+                // Any に詰めたメッセージの中でも、presence の無いスカラーをデフォルト値(0 / 空文字等)で出力する
+                // (ProtoJsonPrinter 本体と揃えるため)。なお JsonFormat のこの設定は、Any の中の空の repeated も [] で出力する
+                .alwaysPrintFieldsWithNoPresence()
                 .usingTypeRegistry(typeRegistry);
     }
 

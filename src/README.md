@@ -165,13 +165,16 @@ JsonFormat の既定と同じ(int64 系の数値化を除く)。詳細は `packa
 | enum | 名前の文字列。proto3 で未知の値は数値 |
 | キー名 | json_name(既定は lowerCamelCase。`job_id` → `jobId`。`json_name` 指定があればそれ) |
 | キーの順序 | フィールド番号順(宣言順ではない) |
-| デフォルト値 | presence の無いフィールド(proto3 の通常のスカラー)は 0 / 空文字 / false / 先頭の enum ならキーごと省略。空の repeated も省略 |
+| デフォルト値 | presence の無いフィールド(proto3 の通常のスカラー)は 0 / 空文字 / false / 先頭の enum でも**常に出力**(例: `"objectId":0`、`"name":""`)。空の repeated は省略(`[]` は出さない) |
 | optional / oneof / message | 設定されていればデフォルト値でも出力(例: `"result":{}`、`"cInt64":0`)。未設定なら省略 |
 | Well-Known Types | JsonFormat と同じ表現(Timestamp は `"2023-11-14T22:13:20.123Z"`、Duration は `"1.500s"` 等)。`Int64Value` は文字列のまま |
 
-**JsonFormat と異なる点**: int64 系が数値であることのほかに、文字列のエスケープが Jackson の規則であること
+**JsonFormat と異なる点**: int64 系が数値であることのほかに、
+presence の無いスカラーをデフォルト値でも出力すること(JsonFormat の既定は省略。`alwaysPrintFieldsWithNoPresence()` 相当だが、
+空の repeated は省略する点が異なる)、文字列のエスケープが Jackson の規則であること
 (JsonFormat は `< > & = '` を Unicode エスケープするが、本ライブラリはそのまま書く。JSON の値としては同一)。
-JsonFormat のオプション(整形出力、`preservingProtoFieldNames`、`alwaysPrintFieldsWithNoPresence` 等)はありません
+`Any` の中身は JsonFormat の `alwaysPrintFieldsWithNoPresence()` で出力するので、中の空の repeated は `[]` になります。
+JsonFormat のオプション(整形出力、`preservingProtoFieldNames` 等)はありません
 (整形したい場合は、整形機能を有効にした JsonGenerator を `writeTo(message, JsonGenerator)` に渡す。`OutputSamplesExample` 参照)。
 
 ## 例外
@@ -250,11 +253,11 @@ mvn test                                     # 例の処理・NdjsonWriter・sam
 `PerRecordJsonExample` の実際の出力(先頭 2 件):
 
 ```
-record[0] {"timestamp":1700000000000,"events":[{"eventType":1,"commEvent":{"fromId":-1,"toId":42,"body":"12345"}},{"eventId":1,"eventType":-1,"execEvent":{"execId":9223372036854775807,"command":"a\nb","result":"say \"hi\""}},{"eventId":2,"eventType":42}]}
+record[0] {"timestamp":1700000000000,"objectId":0,"events":[{"eventId":0,"eventType":1,"commEvent":{"fromId":-1,"toId":42,"body":"12345"}},{"eventId":1,"eventType":-1,"execEvent":{"execId":9223372036854775807,"command":"a\nb","result":"say \"hi\""}},{"eventId":2,"eventType":42}]}
 record[1] {"timestamp":1700000000001,"objectId":1,"events":[{"eventId":3,"eventType":9007199254740993,"commEvent":{"fromId":42,"toId":9007199254740993,"body":"a\nb"}},{"eventId":4,"eventType":9223372036854775807,"execEvent":{"execId":-9223372036854775808,"command":"say \"hi\"","result":"日本語テキスト"}},{"eventId":5,"eventType":-9223372036854775808}]}
 ```
 
-`record[0]` に `objectId` と最初の Event の `eventId` が無いのは、値が 0 のため(デフォルト値はキーごと省略する仕様)。
+`record[0]` の `objectId` と最初の Event の `eventId` のように、値が 0 のフィールドもキーごと出力されます(デフォルト値も常に出力する仕様)。
 `StreamingNdjsonExample` は同じ内容を `record[n]` 無しで 1 行ずつ出力します(テストで 2 つの例の出力が一致することを確認)。
 
 ### 出力サンプル(`examples/samples/`)
@@ -321,7 +324,7 @@ record[1] {"timestamp":1700000000001,"objectId":1,"events":[{"eventId":3,"eventT
   | int64 を文字列で出力 | 22 |
   | uint32 を符号付きで出力 | 7 |
   | oneof の判定を無視 | 30 |
-  | デフォルト値を省略しない | 41 |
+  | デフォルト値を省略しない(当時はデフォルト値を省略する仕様だった) | 41 |
   | キー順を宣言順にする | 2 |
   | Timestamp のマイクロ秒精度を 9 桁で出力 | 8 |
   | Timestamp を秒数で出力 | 8 |
@@ -356,7 +359,7 @@ record[1] {"timestamp":1700000000001,"objectId":1,"events":[{"eventId":3,"eventT
 - 依存ライブラリの脆弱性データベースとの照合(この環境から接続できなかった。下の「製品組み込みの点検結果」参照)
 - 長時間・高負荷での連続稼働(メモリの増え方は単体テストと設計で確認したが、負荷試験はしていない)
 - proto2 の網羅的な確認(extension / group は未対応として例外にしている)
-- JsonFormat のオプション相当の出力(整形・proto 名のキー・デフォルト値の出力)は実装していない
+- JsonFormat のオプション相当の出力(整形・proto 名のキー)は実装していない。デフォルト値は常に出力し、省略に切り替える設定は無い
 - Linux 以外の OS
 - Go サーバのテスト(動作テスト用のため作っていない。ビルドと Java の統合テスト・利用例からの呼び出しのみ確認)
 

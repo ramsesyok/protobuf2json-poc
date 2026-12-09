@@ -8,7 +8,7 @@
 //
 // 【テストの分類】(@Nested で分類している。下で説明)
 //   - Int64        : int64 系が JSON の数値になること(本ライブラリの目的)
-//   - Presence     : どんなときにキーが出力される / 省略されるか
+//   - Presence     : どんなときにキーが出力される / 省略されるか(presence の無いスカラーはデフォルト値でも出力)
 //   - Keys         : キー名と、キーの並び順
 //   - Values       : enum / bytes / 浮動小数点 / 文字列のエスケープの表現
 //   - WellKnown    : Timestamp などの Well-Known Types(google.protobuf の共通の型)の表現
@@ -25,6 +25,12 @@
 //     JSON の "      → Java では \"
 //     JSON の \n(バックスラッシュ + n の 2 文字) → Java では \\n
 //   例えば JSON の {"a":"x\ny"} は、Java では "{\"a\":\"x\\ny\"}" と書く。
+//
+// 【printNonDefaults について】
+//   presence の無いスカラー(proto3 の通常のフィールド)は、デフォルト値(0 / 空文字 / false / 先頭の enum)でも
+//   常に出力される。AllTypes にはそのようなフィールドが多く、毎回 "fInt64":0,"fSint64":0,... が並んで読みにくいので、
+//   デフォルト値の出力そのものを確かめるテスト以外では、printNonDefaults で「デフォルト値のキー」を取り除いてから比べる
+//   (ScalarDefaults を参照)。出力の全体は Presence のテストと JsonFormatCompatibilityTest で確かめている。
 // =====================================================================================================
 
 package io.github.ramsesyok.protojson;
@@ -45,6 +51,7 @@ import com.google.protobuf.DynamicMessage; // 生成コードを使わずに扱�
 import com.google.protobuf.Empty;          // 中身の無いメッセージ
 import com.google.protobuf.FieldMask;      // フィールド名の一覧
 import com.google.protobuf.FloatValue;     // float のラッパー型
+import com.google.protobuf.MessageOrBuilder; // すべての Protobuf メッセージ(と Builder)に共通の型
 import com.google.protobuf.Int32Value;     // int32 のラッパー型
 import com.google.protobuf.Int64Value;     // int64 のラッパー型
 import com.google.protobuf.ListValue;      // JSON の配列を表す型
@@ -101,6 +108,14 @@ class ProtoJsonPrinterTest {
     /** テスト対象。既定の設定の ProtoJsonPrinter。 */
     private final ProtoJsonPrinter printer = ProtoJsonPrinter.create();
 
+    /**
+     * {@code printer.print(m)} の出力から、presence の無いスカラーでデフォルト値のキーを取り除いたもの。
+     * デフォルト値の出力そのものを確かめるテスト以外で、期待値を短く書くために使う({@link ScalarDefaults} を参照)。
+     */
+    private String printNonDefaults(MessageOrBuilder m) {
+        return ScalarDefaults.strip(printer.print(m), m.getDescriptorForType());
+    }
+
     // -------------------------------------------------------------------------------------------------
     // @Nested を付けたクラス(入れ子クラス)は、テストを分類するためのもの。テスト結果も分類ごとにまとめて表示される。
     // 本来は「@Nested」と書けばよいが、テスト用 proto に Nested という名前のメッセージがあり名前がぶつかるので、
@@ -124,7 +139,8 @@ class ProtoJsonPrinterTest {
             String json = printer.print(m);
 
             // 値が "123" のようにダブルクォートで囲まれず、そのまま数値として出力されていること
-            assertEquals("{\"fInt64\":" + v + ",\"fSint64\":" + v + ",\"fSfixed64\":" + v + ",\"rInt64\":[" + v + "]}", json);
+            assertEquals("{\"fInt64\":" + v + ",\"fSint64\":" + v + ",\"fSfixed64\":" + v + ",\"rInt64\":[" + v + "]}",
+                    printNonDefaults(m));
 
             // JSON として読み込んでも、整数の数値であり、long として元の値と一致すること(桁落ちしていない)
             JsonNode n = MAPPER.readTree(json);
@@ -141,7 +157,7 @@ class ProtoJsonPrinterTest {
             AllTypes m = AllTypes.newBuilder().setFString("12345").addRString("-9223372036854775808")
                     .setCString("9007199254740993").build();
             assertEquals("{\"fString\":\"12345\",\"rString\":[\"-9223372036854775808\"],\"cString\":\"9007199254740993\"}",
-                    printer.print(m));
+                    printNonDefaults(m));
         }
 
         @Test
@@ -152,7 +168,7 @@ class ProtoJsonPrinterTest {
             // JSON では、これを符号なしの値として出力する(-1 とは出さない)。
             AllTypes m = AllTypes.newBuilder().setFUint32(-1).setFFixed32(-2).setFUint64(-1).setFFixed64(5).build();
             assertEquals("{\"fUint32\":4294967295,\"fFixed32\":4294967294,"
-                    + "\"fUint64\":\"18446744073709551615\",\"fFixed64\":\"5\"}", printer.print(m));
+                    + "\"fUint64\":\"18446744073709551615\",\"fFixed64\":\"5\"}", printNonDefaults(m));
         }
     }
 
@@ -161,15 +177,27 @@ class ProtoJsonPrinterTest {
     class Presence {
         // presence(プレゼンス)とは「そのフィールドに値が設定されているかどうか」を区別できる性質のこと。
         // proto3 の普通のスカラー(int64 x = 1; など)は presence を持たず、「0 が入っている」と「何も入れていない」を
-        // 区別できない。そのため、0(デフォルト値)のときは JSON にキーを出さない決まりになっている。
+        // 区別できない。本ライブラリは、そのようなフィールドをデフォルト値(0 / 空文字 / false / 先頭の enum)でも
+        // 常に出力する(受け取る側が「キーが無い」場合を考えなくて済むように)。
+        // JsonFormat の既定はデフォルト値のキーを省略するが、JsonFormat.printer().alwaysPrintFieldsWithNoPresence() と同じ動作にしている。
 
         @Test
-        @DisplayName("presence の無いフィールドはデフォルト値(0 / 空文字 / false / 先頭の enum)なら省略")
-        void defaultsOmitted() {
-            // わざとデフォルト値を設定しても、出力は空のオブジェクト {} になる
+        @DisplayName("presence の無いスカラーはデフォルト値(0 / 空文字 / false / 先頭の enum)でも常に出力")
+        void defaultsAlwaysPrinted() {
+            // 何も設定していないメッセージでも、presence の無いスカラーはすべてデフォルト値で出力される。
+            // uint64 / fixed64 は "0"(文字列)、bytes は ""、enum は番号 0 の名前、google.protobuf.NullValue は null。
+            // optional / oneof / message / 空の repeated は出力されない
+            String allDefaults = "{\"fInt64\":0,\"fSint64\":0,\"fSfixed64\":0,\"fInt32\":0,\"fSint32\":0,\"fSfixed32\":0,"
+                    + "\"fUint32\":0,\"fFixed32\":0,\"fUint64\":\"0\",\"fFixed64\":\"0\",\"fBool\":false,\"fString\":\"\","
+                    + "\"fBytes\":\"\",\"fFloat\":0.0,\"fDouble\":0.0,\"fEnum\":\"COLOR_UNSPECIFIED\",\"wNull\":null,"
+                    + "\"customJSON\":0}";
+            assertEquals(allDefaults, printer.print(AllTypes.getDefaultInstance()));
+            // わざとデフォルト値を設定しても同じ(proto3 では「0 を設定した」と「設定していない」を区別できないため)
             AllTypes m = AllTypes.newBuilder().setFInt64(0).setFString("").setFBool(false)
                     .setFEnum(Color.COLOR_UNSPECIFIED).setFDouble(0.0).build();
-            assertEquals("{}", printer.print(m));
+            assertEquals(allDefaults, printer.print(m));
+            // 小さなメッセージの例
+            assertEquals("{\"id\":0,\"name\":\"\"}", printer.print(Nested.getDefaultInstance()));
         }
 
         @Test
@@ -179,14 +207,19 @@ class ProtoJsonPrinterTest {
             AllTypes m = AllTypes.newBuilder().setOInt64(0).setOString("").setOEnum(Color.COLOR_UNSPECIFIED)
                     .setOBool(false).setODouble(0.0).build();
             assertEquals("{\"oInt64\":0,\"oString\":\"\",\"oEnum\":\"COLOR_UNSPECIFIED\",\"oBool\":false,\"oDouble\":0.0}",
-                    printer.print(m));
+                    printNonDefaults(m));
+            // 設定していなければ出力されない(デフォルト値で出力されるのは presence の無いスカラーだけ)
+            assertFalse(printer.print(AllTypes.getDefaultInstance()).contains("\"oInt64\""));
         }
 
         @Test
-        @DisplayName("message フィールドは設定されていれば中身が空でも {} を出力")
+        @DisplayName("message フィールドは設定されていれば出力(中のスカラーはデフォルト値で出力)、未設定なら省略")
         void emptyMessagePresent() {
-            // message 型のフィールドは presence を持つ。中身が空のメッセージを設定すると {} が出力される
-            assertEquals("{\"fNested\":{}}", printer.print(AllTypes.newBuilder().setFNested(Nested.getDefaultInstance()).build()));
+            // message 型のフィールドは presence を持つ。中身が空のメッセージを設定すると、中のスカラーがデフォルト値で出力される
+            assertEquals("{\"id\":0,\"name\":\"\",\"child\":{\"id\":0,\"name\":\"\"}}",
+                    printer.print(Nested.newBuilder().setChild(Nested.getDefaultInstance()).build()));
+            // 設定していない message フィールド(child)は出力されない
+            assertEquals("{\"id\":1,\"name\":\"\"}", printer.print(Nested.newBuilder().setId(1).build()));
         }
 
         @Test
@@ -194,22 +227,26 @@ class ProtoJsonPrinterTest {
         void oneof() {
             // oneof は「複数のフィールドのうち、どれか 1 つだけ」を持てる仕組み。設定されたものだけが出力される。
             // AllTypes には oneof が 2 つある(choice と second)。それぞれ独立して 1 つずつ設定できる。
-            assertEquals("{\"cInt64\":0}", printer.print(AllTypes.newBuilder().setCInt64(0).build()));  // 0 でも出る
+            // (printNonDefaults で、oneof 以外のデフォルト値のキーを取り除いて比べている)
+            assertEquals("{\"cInt64\":0}", printNonDefaults(AllTypes.newBuilder().setCInt64(0).build()));  // 0 でも出る
             assertEquals("{\"cString\":\"x\",\"sBool\":false}",
-                    printer.print(AllTypes.newBuilder().setCString("x").setSBool(false).build()));      // 2 つの oneof
+                    printNonDefaults(AllTypes.newBuilder().setCString("x").setSBool(false).build()));      // 2 つの oneof
             assertEquals("{\"cNested\":{\"id\":1}}",
-                    printer.print(AllTypes.newBuilder().setCNested(Nested.newBuilder().setId(1)).build()));
+                    printNonDefaults(AllTypes.newBuilder().setCNested(Nested.newBuilder().setId(1)).build()));
             assertEquals("{\"cEnum\":\"COLOR_UNSPECIFIED\"}",
-                    printer.print(AllTypes.newBuilder().setCEnum(Color.COLOR_UNSPECIFIED).build()));
-            assertEquals("{\"sDouble\":1.5}", printer.print(AllTypes.newBuilder().setSDouble(1.5).build()));
-            assertEquals("{}", printer.print(AllTypes.getDefaultInstance()));                           // 何も設定なし
+                    printNonDefaults(AllTypes.newBuilder().setCEnum(Color.COLOR_UNSPECIFIED).build()));
+            assertEquals("{\"sDouble\":1.5}", printNonDefaults(AllTypes.newBuilder().setSDouble(1.5).build()));
+            assertEquals("{}", printNonDefaults(AllTypes.getDefaultInstance()));                        // 何も設定なし
         }
 
         @Test
         @DisplayName("空の repeated は省略")
         void emptyRepeatedOmitted() {
-            // repeated(リスト)のフィールドは、要素が 0 個なら "rInt64":[] のようには出さず、キーごと省略する
-            assertEquals("{\"fInt64\":1}", printer.print(AllTypes.newBuilder().setFInt64(1).build()));
+            // repeated(リスト)のフィールドは、要素が 0 個なら "values":[] のようには出さず、キーごと省略する
+            // (デフォルト値でも出力するのは presence の無い「単数の」スカラーだけ)
+            assertEquals("{\"id\":1,\"name\":\"\"}", printer.print(Nested.newBuilder().setId(1).build()));
+            assertEquals("{\"id\":1,\"name\":\"\",\"values\":[2]}",
+                    printer.print(Nested.newBuilder().setId(1).addValues(2).build()));
         }
     }
 
@@ -223,7 +260,7 @@ class ProtoJsonPrinterTest {
             // proto のフィールド名 f_int64 は、JSON では fInt64(単語の区切りを大文字にする lowerCamelCase)になる。
             // proto で [json_name = "customJSON"] と指定したフィールドは、その名前になる。
             assertEquals("{\"fInt64\":1,\"customJSON\":2}",
-                    printer.print(AllTypes.newBuilder().setFInt64(1).setCustomJson(2).build()));
+                    printNonDefaults(AllTypes.newBuilder().setFInt64(1).setCustomJson(2).build()));
         }
 
         @Test
@@ -233,7 +270,7 @@ class ProtoJsonPrinterTest {
             // JSON のキーは、書いた順ではなくフィールド番号の小さい順(a, ids, name, inner, z)に並ぶ(JsonFormat と同じ)。
             OutOfOrder m = OutOfOrder.newBuilder().setZ(5).setName("n").setA(1).addIds(2)
                     .setInner(Nested.newBuilder().setId(3)).build();
-            assertEquals("{\"a\":1,\"ids\":[2],\"name\":\"n\",\"inner\":{\"id\":3},\"z\":5}", printer.print(m));
+            assertEquals("{\"a\":1,\"ids\":[2],\"name\":\"n\",\"inner\":{\"id\":3,\"name\":\"\"},\"z\":5}", printer.print(m));
         }
     }
 
@@ -248,7 +285,7 @@ class ProtoJsonPrinterTest {
             // proto3 の enum は、定義に無い数値(ここでは 1000)も保持できる。名前が無いので数値で出力する。
             // addREnumValue(1000) は、enum のリストに「数値で」値を追加するメソッド(生成コードが用意している)。
             assertEquals("{\"fEnum\":\"COLOR_RED\",\"rEnum\":[\"COLOR_GREEN\",1000]}",
-                    printer.print(AllTypes.newBuilder().setFEnum(Color.COLOR_RED)
+                    printNonDefaults(AllTypes.newBuilder().setFEnum(Color.COLOR_RED)
                             .addREnum(Color.COLOR_GREEN).addREnumValue(1000).build()));
         }
 
@@ -259,7 +296,7 @@ class ProtoJsonPrinterTest {
             // (byte) 0xfb のような書き方は、16 進数の値を byte 型に変換している。
             // "a" は Base64 で "YQ=="(末尾の = は長さを揃えるための「パディング」)、空のバイト列は "" になる。
             assertEquals("{\"fBytes\":\"+/8A\",\"rBytes\":[\"YQ==\",\"\"]}",
-                    printer.print(AllTypes.newBuilder().setFBytes(ByteString.copyFrom(new byte[]{(byte) 0xfb, (byte) 0xff, 0}))
+                    printNonDefaults(AllTypes.newBuilder().setFBytes(ByteString.copyFrom(new byte[]{(byte) 0xfb, (byte) 0xff, 0}))
                             .addRBytes(ByteString.copyFromUtf8("a")).addRBytes(ByteString.EMPTY).build()));
         }
 
@@ -273,7 +310,7 @@ class ProtoJsonPrinterTest {
                     .addRFloat(Float.NaN).addRFloat(Float.NEGATIVE_INFINITY).addRFloat(-0.0f)
                     .addRDouble(Double.POSITIVE_INFINITY).addRDouble(123456789.125).build();
             assertEquals("{\"fFloat\":0.1,\"fDouble\":1.0E21,\"rFloat\":[\"NaN\",\"-Infinity\",-0.0],"
-                    + "\"rDouble\":[\"Infinity\",1.23456789125E8]}", printer.print(m));
+                    + "\"rDouble\":[\"Infinity\",1.23456789125E8]}", printNonDefaults(m));
         }
 
         @Test
@@ -284,7 +321,7 @@ class ProtoJsonPrinterTest {
             // 日本語・絵文字・< > & = ' はそのまま出力する(Protobuf 公式の JsonFormat は < > & = ' もエスケープするが、
             // 本ライブラリはしない。JSON の値としてはどちらも同じ)。
             AllTypes m = AllTypes.newBuilder().setFString("a\nb \"q\" \\ \u0001 日本 😀 <tag> & a=b 'q'").build();
-            assertEquals("{\"fString\":\"a\\nb \\\"q\\\" \\\\ \\u0001 日本 😀 <tag> & a=b 'q'\"}", printer.print(m));
+            assertEquals("{\"fString\":\"a\\nb \\\"q\\\" \\\\ \\u0001 日本 😀 <tag> & a=b 'q'\"}", printNonDefaults(m));
         }
     }
 
@@ -321,7 +358,7 @@ class ProtoJsonPrinterTest {
                     + "\"wInt64\":\"9007199254740993\",\"wUint64\":\"18446744073709551615\",\"wInt32\":-5,"
                     + "\"wUint32\":4294967295,\"wBool\":false,\"wString\":\"s\",\"wBytes\":\"YQ==\","
                     + "\"wFloat\":\"NaN\",\"wDouble\":0.5,\"rTimestamp\":[\"1970-01-01T00:00:00.000005Z\"],"
-                    + "\"rInt64Value\":[\"1\"]}", printer.print(m));
+                    + "\"rInt64Value\":[\"1\"]}", printNonDefaults(m));
         }
 
         @Test
@@ -337,7 +374,7 @@ class ProtoJsonPrinterTest {
                     .setWEmpty(Empty.getDefaultInstance())
                     .build();
             assertEquals("{\"wStruct\":{\"k\":1.5},\"wValue\":null,\"wList\":[\"<x>\"],"
-                    + "\"wMask\":\"fInt64,fNested.name\",\"wEmpty\":{}}", printer.print(m));
+                    + "\"wMask\":\"fInt64,fNested.name\",\"wEmpty\":{}}", printNonDefaults(m));
         }
 
         @Test
@@ -350,9 +387,11 @@ class ProtoJsonPrinterTest {
                     .build();
             // Any.pack(メッセージ) で、メッセージを Any に詰める
             AllTypes m = AllTypes.newBuilder().setWAny(Any.pack(Nested.newBuilder().setId(5).build())).build();
-            // "@type" に中身の型名が入る。Any の中身は JsonFormat で出力されるので、int64 の id は "5"(文字列)のまま
-            assertEquals("{\"wAny\":{\"@type\":\"type.googleapis.com/protojson.test.Nested\",\"id\":\"5\"}}",
-                    withRegistry.print(m));
+            // "@type" に中身の型名が入る。Any の中身は JsonFormat で出力されるので、int64 の id は "5"(文字列)のまま。
+            // Any の中でも presence の無いスカラーはデフォルト値で出力される(name の "")。
+            // ただし Any の中は JsonFormat の alwaysPrintFieldsWithNoPresence の動作なので、空の repeated も [] で出力される
+            assertEquals("{\"wAny\":{\"@type\":\"type.googleapis.com/protojson.test.Nested\",\"id\":\"5\",\"name\":\"\","
+                    + "\"values\":[]}}", ScalarDefaults.strip(withRegistry.print(m), AllTypes.getDescriptor()));
         }
 
         @Test
@@ -552,7 +591,7 @@ class ProtoJsonPrinterTest {
                 MAPPER.readTree(json); // 単独でパースできる(JSON として正しくなければ例外が発生してテストが失敗する)
             }
             // 改行入りの文字列が、エスケープされた形で出力されていること
-            assertEquals("{\"fString\":\"a\\nb\\r\\nc\",\"rString\":[\"\\n\"]}", printer.print(messages.get(0)));
+            assertEquals("{\"fString\":\"a\\nb\\r\\nc\",\"rString\":[\"\\n\"]}", printNonDefaults(messages.get(0)));
         }
 
         @Test
@@ -571,8 +610,9 @@ class ProtoJsonPrinterTest {
             for (Nested record : parent.getRNestedList()) {
                 records.add(printer.print(record));
             }
-            assertEquals(List.of("{\"id\":9223372036854775807,\"name\":\"a\\nb\"}", "{}",
-                    "{\"id\":-1,\"values\":[9007199254740993]}"), records);
+            // デフォルト値(id の 0、name の "")も出力される
+            assertEquals(List.of("{\"id\":9223372036854775807,\"name\":\"a\\nb\"}", "{\"id\":0,\"name\":\"\"}",
+                    "{\"id\":-1,\"name\":\"\",\"values\":[9007199254740993]}"), records);
 
             // 親をまとめて JSON にした結果の各要素と同じ内容
             // (= 1 件ずつ JSON にしても、まとめて JSON にしても、レコードの中身は同じになる)

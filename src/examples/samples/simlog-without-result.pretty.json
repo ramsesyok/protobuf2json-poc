@@ -2,7 +2,9 @@
   "jobId" : 9007199254740993,
   "logs" : [ {
     "timestamp" : 1700000000000,
+    "objectId" : 0,
     "events" : [ {
+      "eventId" : 0,
       "eventType" : 1,
       "commEvent" : {
         "fromId" : -1,

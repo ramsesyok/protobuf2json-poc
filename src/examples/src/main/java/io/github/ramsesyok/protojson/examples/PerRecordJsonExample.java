@@ -12,7 +12,7 @@
 //   - ProtoJsonPrinter は 1 つ作れば何度でも使える(作り直す必要はない)
 //   - printer.print(メッセージ) を呼ぶだけで、そのメッセージが 1 行の JSON 文字列になる
 //   - int64 のフィールド(timestamp / objectId / eventId など)は "123" のような文字列ではなく、123 のような数値になる
-//   - 値が 0 のフィールドは JSON に出てこない(Protobuf の JSON の決まり。キーごと省略される)
+//   - 値が 0 のフィールドも JSON に出てくる(例: "objectId":0。デフォルト値でもキーは省略されない)
 //
 // 【実行方法】(先に src/go のサーバを起動しておく)
 //   cd src/examples

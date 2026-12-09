@@ -154,12 +154,10 @@ class ExamplesTest {
             assertTrue(n.get("timestamp").isIntegralNumber());   // int64 の timestamp が数値であること
 
             for (JsonNode event : n.get("events")) {
-                // 値が 0 のフィールドはキーごと省略される仕様なので、キーがあるものだけ確認する
-                // (キーが無いのに get(key) すると null が返り、そのまま使うとエラーになるため)
+                // 値が 0 のフィールドもキーごと出力される仕様なので、キーは必ずある
                 for (String key : List.of("eventId", "eventType")) {
-                    if (event.has(key)) {
-                        assertTrue(event.get(key).isIntegralNumber(), key + " in " + event);
-                    }
+                    assertTrue(event.has(key), key + " in " + event);
+                    assertTrue(event.get(key).isIntegralNumber(), key + " in " + event);
                 }
             }
         }

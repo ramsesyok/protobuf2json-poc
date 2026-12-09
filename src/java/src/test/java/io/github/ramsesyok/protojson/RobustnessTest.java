@@ -105,7 +105,9 @@ class RobustnessTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         assertThrows(IllegalArgumentException.class, () -> printer.writeTo(failsInTheMiddle, out));
         String partial = out.toString(StandardCharsets.UTF_8);
-        assertEquals("{\"rTimestamp\":[\"1970-01-01T00:00:00Z\"", partial);   // 閉じ括弧が無い
+        // 先頭にはデフォルト値のスカラー("fInt64":0 など)が並び、失敗した rTimestamp の途中で終わっている(閉じ括弧が無い)
+        assertTrue(partial.startsWith("{\"fInt64\":0,"), partial);
+        assertTrue(partial.endsWith(",\"rTimestamp\":[\"1970-01-01T00:00:00Z\""), partial);
         // JSON として読み込もうとすると失敗する(= 不完全だと分かる)
         assertThrows(Exception.class, () -> MAPPER.readTree(partial));
 
@@ -145,7 +147,7 @@ class RobustnessTest {
                 .build();
         String anyJson = withRegistry.print(AllTypes.newBuilder()
                 .setWAny(Any.pack(Nested.newBuilder().setName(huge).build())).build());
-        assertTrue(anyJson.endsWith("\"name\":\"" + huge + "\"}}"));
+        assertTrue(anyJson.contains("\"name\":\"" + huge + "\""));
     }
 
     // ---------------------------------------------------------------------------------------------
