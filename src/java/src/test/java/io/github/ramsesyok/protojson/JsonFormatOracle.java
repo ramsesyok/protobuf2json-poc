@@ -9,6 +9,7 @@
 //
 // 【正解の作り方】
 //   1. Protobuf 公式の JsonFormat でメッセージを JSON にする(JSON の出力規則の「正解」はこれ。ただし int64 は "123" の文字列)
+//      presence の無いスカラーをデフォルト値でも、空の repeated を [] で出力する設定(alwaysPrintFieldsWithNoPresence)を使う
 //   2. その JSON を先頭から 1 つずつ(トークン単位で)読みながら、そのまま書き写す
 //   3. 書き写すときに、int64 / sint64 / sfixed64 のフィールドの値だけ、"123"(文字列)を 123(数値)に変える
 //   → これが「JsonFormat の出力の int64 だけを数値にしたもの」= ProtoJsonPrinter が出すべき出力
@@ -38,8 +39,8 @@ import java.io.UncheckedIOException;
  * テストの期待値(オラクル)。ProtoJsonPrinter とは独立した方法で「あるべき出力」を作る。
  *
  * <ol>
- *   <li>Protobuf 公式の {@code JsonFormat.printer().omittingInsignificantWhitespace()} で出力する
- *       (出力規則の正解はこれ)</li>
+ *   <li>Protobuf 公式の {@code JsonFormat.printer().omittingInsignificantWhitespace().alwaysPrintFieldsWithNoPresence()}
+ *       で出力する(出力規則の正解はこれ。presence の無いスカラーはデフォルト値でも、空の repeated は {@code []} で出力する)</li>
  *   <li>その JSON をトークン単位で読み、Descriptor をたどって int64 / sint64 / sfixed64 のフィールドの
  *       文字列値だけを数値にする。数値トークンは元の表記({@code 1.0E21} 等)をそのまま保つ</li>
  *   <li>文字列は Jackson で書き直す(エスケープ規則だけが JsonFormat と異なる。これは仕様)</li>
@@ -57,7 +58,11 @@ final class JsonFormatOracle {
      * @param typeRegistry Any の中身の型を登録した登録簿(Any を含むメッセージを扱う場合に必要)
      */
     JsonFormatOracle(JsonFormat.TypeRegistry typeRegistry) {
-        this.printer = JsonFormat.printer().omittingInsignificantWhitespace().usingTypeRegistry(typeRegistry);
+        // alwaysPrintFieldsWithNoPresence: presence の無いスカラーをデフォルト値(0 / 空文字等)でも、空の repeated を [] で出力する設定
+        this.printer = JsonFormat.printer()
+                .omittingInsignificantWhitespace()
+                .alwaysPrintFieldsWithNoPresence()
+                .usingTypeRegistry(typeRegistry);
     }
 
     /** Any を扱わない場合のコンストラクタ(空の登録簿を使う)。 */
@@ -107,10 +112,10 @@ final class JsonFormatOracle {
             String name = p.currentName();
             // キーの名前から、そのフィールドの型情報を探す
             FieldDescriptor f = findByJsonName(d, name);
-            g.writeFieldName(name);
             JsonToken t = p.nextToken();
             // 値が [ で始まるなら repeated(配列)。配列なら要素ごとに、そうでなければ 1 回だけ下の処理をする
             boolean array = t == JsonToken.START_ARRAY;
+            g.writeFieldName(name);
             if (array) {
                 g.writeStartArray();
                 p.nextToken();

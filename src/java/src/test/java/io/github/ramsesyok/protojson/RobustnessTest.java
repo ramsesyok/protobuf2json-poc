@@ -75,8 +75,9 @@ class RobustnessTest {
     @Test
     @DisplayName("入れ子が深すぎる(1000 段以上)と、スタックオーバーフローではなく IllegalArgumentException")
     void tooDeepNesting() throws Exception {
-        // 999 段までは出力できる(Jackson の入れ子の上限 1000 の範囲内)
-        MAPPER.readTree(printer.print(nestedChain(999)));
+        // JSON の入れ子 1000 段までは出力できる(Jackson の入れ子の上限 1000 の範囲内)。
+        // nestedChain(998) は {} が 999 段で、いちばん内側の空の repeated("values":[])の [ も 1 段に数えるので、ちょうど 1000 段
+        MAPPER.readTree(printer.print(nestedChain(998)));
 
         // 1000 段以上は、どの出力方法でも IllegalArgumentException(原因は Jackson の StreamConstraintsException)。
         // IOException(書き込みの失敗)とは区別される
@@ -105,7 +106,9 @@ class RobustnessTest {
         ByteArrayOutputStream out = new ByteArrayOutputStream();
         assertThrows(IllegalArgumentException.class, () -> printer.writeTo(failsInTheMiddle, out));
         String partial = out.toString(StandardCharsets.UTF_8);
-        assertEquals("{\"rTimestamp\":[\"1970-01-01T00:00:00Z\"", partial);   // 閉じ括弧が無い
+        // 先頭にはデフォルト値のスカラー("fInt64":0 など)が並び、失敗した rTimestamp の途中で終わっている(閉じ括弧が無い)
+        assertTrue(partial.startsWith("{\"fInt64\":0,"), partial);
+        assertTrue(partial.endsWith(",\"rTimestamp\":[\"1970-01-01T00:00:00Z\""), partial);
         // JSON として読み込もうとすると失敗する(= 不完全だと分かる)
         assertThrows(Exception.class, () -> MAPPER.readTree(partial));
 
@@ -145,7 +148,7 @@ class RobustnessTest {
                 .build();
         String anyJson = withRegistry.print(AllTypes.newBuilder()
                 .setWAny(Any.pack(Nested.newBuilder().setName(huge).build())).build());
-        assertTrue(anyJson.endsWith("\"name\":\"" + huge + "\"}}"));
+        assertTrue(anyJson.contains("\"name\":\"" + huge + "\""));
     }
 
     // ---------------------------------------------------------------------------------------------

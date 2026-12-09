@@ -24,7 +24,7 @@
 - **result の有無**: `simlog-with-result.json` には `"result":{"exitCode":-9223372036854775808,"output":"9223372036854775807"}` があり、
   `simlog-without-result.json` には `result` キーが無い(optional の message が未設定のため)
 - **oneof**: Event ごとに `commEvent` / `execEvent` / どちらも無し(各 ObjectLog の 3 件目)の 3 通り
-- **値が 0 のフィールドはキーごと省略**: `logs[0]` に `objectId` が無く、最初の Event に `eventId` が無いのは値が 0 のため
+- **値が 0 のフィールドも出力**: `logs[0]` の `"objectId":0`、最初の Event の `"eventId":0` のように、デフォルト値でもキーは省略されない
 - **文字列のエスケープ**: 改行は `\n`、ダブルクォートは `\"`。日本語はそのまま
 
 ## 更新方法

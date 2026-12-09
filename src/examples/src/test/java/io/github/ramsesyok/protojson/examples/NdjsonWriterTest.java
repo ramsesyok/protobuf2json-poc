@@ -101,8 +101,11 @@ class NdjsonWriterTest {
         // 実際の文字列も目で見て分かるように、そのまま書いて比べる。
         // Java の文字列の中では、" は \" 、改行文字は \n 、バックスラッシュそのものは \\ と書く。
         // そのため、JSON の中の「\n(バックスラッシュ + n の 2 文字)」は、ここでは \\n と書いている。
+        // 値が 0 のフィールド(eventType・fromId・toId など)もキーごと出力され、空の events は [] になる。
         assertEquals("{\"timestamp\":9223372036854775807,\"objectId\":1,\"events\":[{\"eventId\":9007199254740993,"
-                + "\"commEvent\":{\"body\":\"a\\nb 日本語 😀\"}}]}\n{}\n{\"objectId\":-1}\n", ndjson);
+                + "\"eventType\":0,\"commEvent\":{\"fromId\":0,\"toId\":0,\"body\":\"a\\nb 日本語 😀\"}}]}\n"
+                + "{\"timestamp\":0,\"objectId\":0,\"events\":[]}\n"
+                + "{\"timestamp\":0,\"objectId\":-1,\"events\":[]}\n", ndjson);
 
         // 各行について: 先頭に空白が無いこと、単独で JSON として読み込めること
         for (String line : ndjson.split("\n")) {

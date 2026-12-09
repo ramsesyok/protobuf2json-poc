@@ -74,7 +74,7 @@ public final class OutputSamplesExample {
 
     /**
      * 1 レコードのサンプルに使う logs の位置(0 から数える。1 なら 2 件目)。
-     * logs[0](1 件目)は objectId が 0 で、JSON では値が 0 のキーが省略されて分かりにくいので、logs[1] を使う。
+     * logs[0](1 件目)は objectId が 0 で値の例として分かりにくいので、logs[1] を使う。
      */
     static final int RECORD_INDEX = 1;
 

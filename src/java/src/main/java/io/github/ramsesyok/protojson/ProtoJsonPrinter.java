@@ -6,6 +6,8 @@
 //   gRPC などで受け取った Protobuf のメッセージを JSON に変換する。
 //   Protobuf 公式の JsonFormat と同じ規則で出力するが、int64 / sint64 / sfixed64 だけは
 //   "123" のような文字列ではなく、123 のような JSON の数値で出力する(OpenAPI の type: integer に合わせるため)。
+//   また、presence の無いスカラー(proto3 の通常のフィールド)は 0 や空文字などのデフォルト値でも常に出力する
+//   空の repeated も [] として出力する(JsonFormat の alwaysPrintFieldsWithNoPresence と同じ)。
 //
 // 【使い方】
 //   ProtoJsonPrinter printer = ProtoJsonPrinter.create();   // 1 つ作って、アプリ全体で使い回す
@@ -236,10 +238,7 @@ public final class ProtoJsonPrinter {
 
             // ---- repeated(リスト)のフィールド ----
             if (fd.isRepeated()) {
-                int count = m.getRepeatedFieldCount(fd);   // 要素の数
-                if (count == 0) {
-                    continue; // 空の repeated は出力しない(continue は「このフィールドは飛ばして次へ」)
-                }
+                int count = m.getRepeatedFieldCount(fd);   // 要素の数(0 個なら [] を出力する)
                 g.writeFieldName(field.jsonName);   // "キー":
                 g.writeStartArray();                // [
                 for (int i = 0; i < count; i++) {
@@ -265,9 +264,11 @@ public final class ProtoJsonPrinter {
                 if (setMember != fd) {
                     continue; // この oneof では別のメンバーが設定されている(または何も設定されていない)
                 }
-            } else if (!m.hasField(fd)) {
-                // presence を持たないスカラー(proto3 の通常のフィールド)は、デフォルト値のとき hasField が false。
-                // optional / message フィールドは「設定されていない」とき false。
+            } else if (fd.hasPresence() && !m.hasField(fd)) {
+                // presence を持つフィールド(optional / message / proto2 のフィールド)は「設定されていない」とき省略する。
+                // presence を持たないスカラー(proto3 の通常のフィールド)は、0 / 空文字 / false / 先頭の enum といった
+                // デフォルト値でも常に出力する(hasField はデフォルト値のとき false を返すので、ここでは見ない)。
+                // getField はデフォルト値のとき 0 / "" 等を返す。
                 continue;
             }
             g.writeFieldName(field.jsonName);       // "キー":
